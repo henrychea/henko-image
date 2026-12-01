@@ -8,6 +8,8 @@ import type {
   Fmt,
   Item,
   Ops,
+  PngLevel,
+  Preset,
   Probe,
   Resize,
   Settings,
@@ -16,8 +18,78 @@ import type {
 } from "./types";
 
 const SETTINGS_KEY = "henko.settings";
+const PRESETS_KEY = "henko.presets";
 export const MAX_UPSCALE_DIM = 16384;
+export const imageExtensions = [
+  "jpg",
+  "jpeg",
+  "png",
+  "webp",
+  "avif",
+  "tiff",
+  "tif",
+  "bmp",
+  "gif",
+  "heic",
+  "heif",
+];
 export const defaultUpscale: Upscale = { scale: 2, method: "clean", denoise: 35, sharpen: 25 };
+
+const builtinPresets: Preset[] = [
+  {
+    id: "builtin-web-hero",
+    name: "Web hero · 1600w WebP",
+    resize: { w: 1600, h: 1600, fit: "fit" },
+    upscale: null,
+    quality: 82,
+    target: "webp",
+    lossless: false,
+    pngLevel: 1,
+    targetKb: null,
+    strip: true,
+    builtin: true,
+  },
+  {
+    id: "builtin-clean-2x",
+    name: "Clean 2x upscale · PNG",
+    resize: null,
+    upscale: { scale: 2, method: "clean", denoise: 35, sharpen: 25 },
+    quality: 80,
+    target: "png",
+    lossless: false,
+    pngLevel: 1,
+    targetKb: null,
+    strip: true,
+    builtin: true,
+  },
+  {
+    id: "builtin-compact-200",
+    name: "Compact under 200 KB · WebP",
+    resize: null,
+    upscale: null,
+    quality: 75,
+    target: "webp",
+    lossless: false,
+    pngLevel: 1,
+    targetKb: 200,
+    strip: true,
+    builtin: true,
+  },
+];
+
+function loadPresets(): Preset[] {
+  try {
+    const stored = JSON.parse(localStorage.getItem(PRESETS_KEY) || "[]");
+    const custom = Array.isArray(stored) ? (stored as Preset[]) : [];
+    return [...builtinPresets, ...custom];
+  } catch {
+    return [...builtinPresets];
+  }
+}
+
+function storePresets(presets: Preset[]) {
+  localStorage.setItem(PRESETS_KEY, JSON.stringify(presets.filter((preset) => !preset.builtin)));
+}
 
 const defaults: Settings = {
   theme: "system",
@@ -26,7 +98,6 @@ const defaults: Settings = {
   defaultFit: "fit",
   rememberOutDir: true,
   stripByDefault: true,
-  openSheetOnFinish: false,
   preserveWindow: true,
   outDir: "",
   pattern: "{name}_{w}x{h}",
@@ -50,6 +121,8 @@ export type AppState = {
   lockRatio: boolean;
   dragActive: boolean;
   sheetOpen: boolean;
+  presets: Preset[];
+  importing: { done: number; total: number } | null;
   export: { done: number; total: number; name: string } | null;
   toast: { msg: string; error: boolean; id: number } | null;
 };
@@ -64,6 +137,8 @@ export const [app, setApp] = createStore<AppState>({
   lockRatio: true,
   dragActive: false,
   sheetOpen: false,
+  presets: loadPresets(),
+  importing: null,
   export: null,
   toast: null,
 });
@@ -144,17 +219,20 @@ export function outDims(item: Item) {
   return resizeDims(scaled, item.ops.resize);
 }
 
-export const compressOps: Ops = {
-  crop: null,
-  rotate: 0,
-  flipH: false,
-  flipV: false,
-  upscale: null,
-  resize: null,
-};
+export function hasGeometryOps(ops: Ops) {
+  return (
+    ops.crop !== null ||
+    ops.rotate !== 0 ||
+    ops.flipH ||
+    ops.flipV ||
+    ops.upscale !== null ||
+    ops.resize !== null
+  );
+}
 
 export function previewKey(item: Item) {
-  return `${item.id}|${item.quality}|${item.target}`;
+  const ops = opsPayload(item.ops);
+  return `${item.id}|${JSON.stringify(ops)}|${item.quality}|${item.target}|${item.lossless}|${item.pngLevel}|${item.targetKb}|${item.strip}`;
 }
 
 export function previewFor(item: Item) {
@@ -221,6 +299,10 @@ export function exportJob(item: Item): ExportJob {
     ops: opsPayload(item.ops),
     quality: item.quality,
     format: item.target,
+    lossless: item.lossless,
+    pngLevel: item.pngLevel,
+    targetKb: item.targetKb,
+    strip: item.strip,
   };
 }
 
@@ -320,9 +402,25 @@ function dirName(path: string) {
 }
 
 export async function addPaths(paths: string[]) {
+  if (!paths.length) return;
+  const wasOpen = app.items.length > 0;
+  let expanded: string[];
+  try {
+    expanded = await invoke<string[]>("expand_paths", { paths });
+  } catch (err) {
+    toast(String(err), true);
+    return;
+  }
   const known = new Set(app.items.map((i) => i.path));
-  for (const path of paths) {
-    if (known.has(path)) continue;
+  const fresh = expanded.filter((path) => !known.has(path));
+  if (!fresh.length) return;
+
+  setApp((s) => {
+    s.importing = { done: 0, total: fresh.length };
+  });
+
+  let added = 0;
+  for (const path of fresh) {
     try {
       const probe = await invoke<Probe>("probe", { path });
       const item: Item = {
@@ -338,6 +436,9 @@ export async function addPaths(paths: string[]) {
         ops: { crop: null, rotate: 0, flipH: false, flipV: false, upscale: null, resize: null },
         quality: app.settings.defaultQuality,
         target: app.settings.defaultFormat,
+        lossless: false,
+        pngLevel: 1,
+        targetKb: null,
         strip: app.settings.stripByDefault,
         status: "ready",
         preview: null,
@@ -351,12 +452,22 @@ export async function addPaths(paths: string[]) {
           s.draft = makeDraft(item, s.settings.defaultFit);
         }
         if (!s.settings.outDir) s.settings.outDir = dirName(path);
+        if (s.importing) s.importing = { done: s.importing.done + 1, total: s.importing.total };
       });
       known.add(path);
+      added += 1;
     } catch (err) {
+      setApp((s) => {
+        if (s.importing) s.importing = { done: s.importing.done + 1, total: s.importing.total };
+      });
       toast(`${fileName(path)}: ${String(err)}`, true);
     }
   }
+
+  setApp((s) => {
+    s.importing = null;
+  });
+  if (wasOpen && added > 0) toast(`${added} ${added === 1 ? "image" : "images"} added`);
 }
 
 export function applyCrop() {
@@ -508,12 +619,140 @@ export function setTarget(format: Fmt) {
   });
 }
 
+export function setLossless(value: boolean) {
+  const item = current();
+  if (!item) return;
+  patchItem(item.id, (it) => {
+    it.lossless = value;
+  });
+}
+
+export function setPngLevel(value: PngLevel) {
+  const item = current();
+  if (!item) return;
+  patchItem(item.id, (it) => {
+    it.pngLevel = value;
+  });
+}
+
+export function setTargetKb(value: number | null) {
+  const item = current();
+  if (!item) return;
+  patchItem(item.id, (it) => {
+    it.targetKb = value === null ? null : Math.min(100000, Math.max(1, Math.round(value)));
+  });
+}
+
 export function setStrip(value: boolean) {
   const item = current();
   if (!item) return;
   patchItem(item.id, (it) => {
     it.strip = value;
   });
+}
+
+export function applyToAll(scope: "resize" | "upscale" | "compress" | "format") {
+  const item = current();
+  if (!item) return;
+  const draft = app.draft?.id === item.id ? app.draft : null;
+  const source = {
+    resize: draft ? { ...draft.resize } : item.ops.resize ? { ...item.ops.resize } : null,
+    upscale: draft ? { ...draft.upscale } : item.ops.upscale ? { ...item.ops.upscale } : null,
+    quality: item.quality,
+    target: item.target,
+    lossless: item.lossless,
+    pngLevel: item.pngLevel,
+    targetKb: item.targetKb,
+    strip: item.strip,
+  };
+  const count = app.items.length;
+  setApp((s) => {
+    for (const it of s.items) {
+      if (scope === "resize") it.ops.resize = source.resize ? { ...source.resize } : null;
+      if (scope === "upscale") it.ops.upscale = source.upscale ? { ...source.upscale } : null;
+      if (scope === "compress") {
+        it.quality = source.quality;
+        it.lossless = source.lossless;
+        it.pngLevel = source.pngLevel;
+        it.targetKb = source.targetKb;
+      }
+      if (scope === "format") {
+        it.target = source.target;
+        it.strip = source.strip;
+      }
+      it.status = "editing";
+    }
+    const active = s.items.find((i) => i.id === s.selected);
+    if (active) {
+      s.draft = makeDraft(active, s.settings.defaultFit);
+      if (scope === "resize" && s.draft) {
+        const base = baseDims(active);
+        s.draft.resize = active.ops.resize
+          ? { ...active.ops.resize }
+          : { w: base.w, h: base.h, fit: s.settings.defaultFit };
+      }
+      if (scope === "upscale" && s.draft) {
+        s.draft.upscale = active.ops.upscale ? { ...active.ops.upscale } : { ...defaultUpscale };
+      }
+    }
+  });
+  toast(`Applied to ${count} ${count === 1 ? "image" : "images"}`);
+}
+
+export function savePreset(name: string) {
+  const item = current();
+  const trimmed = name.trim();
+  if (!item || !trimmed) return;
+  const preset: Preset = {
+    id: crypto.randomUUID(),
+    name: trimmed,
+    resize: item.ops.resize ? { ...item.ops.resize } : null,
+    upscale: item.ops.upscale ? { ...item.ops.upscale } : null,
+    quality: item.quality,
+    target: item.target,
+    lossless: item.lossless,
+    pngLevel: item.pngLevel,
+    targetKb: item.targetKb,
+    strip: item.strip,
+  };
+  setApp((s) => {
+    s.presets.push(preset);
+    storePresets(s.presets);
+  });
+  toast(`Preset saved · ${trimmed}`);
+}
+
+export function deletePreset(id: string) {
+  setApp((s) => {
+    const index = s.presets.findIndex((preset) => preset.id === id);
+    if (index < 0 || s.presets[index].builtin) return;
+    s.presets.splice(index, 1);
+    storePresets(s.presets);
+  });
+}
+
+export function applyPreset(id: string, toAll = false) {
+  const preset = app.presets.find((entry) => entry.id === id);
+  if (!preset) return;
+  const count = toAll ? app.items.length : app.items.some((i) => i.id === app.selected) ? 1 : 0;
+  if (!count) return;
+  setApp((s) => {
+    for (const it of s.items) {
+      if (!toAll && it.id !== s.selected) continue;
+      it.ops.resize = preset.resize ? { ...preset.resize } : null;
+      it.ops.upscale = preset.upscale ? { ...preset.upscale } : null;
+      it.quality = preset.quality;
+      it.target = preset.target;
+      it.lossless = preset.lossless;
+      it.pngLevel = preset.pngLevel;
+      it.targetKb = preset.targetKb;
+      it.strip = preset.strip;
+      it.status = "editing";
+    }
+    const active = s.items.find((i) => i.id === s.selected);
+    if (active) s.draft = makeDraft(active, s.settings.defaultFit);
+  });
+  toast(`Preset applied · ${preset.name}`);
 }
 
 export function markApplied(message: string) {

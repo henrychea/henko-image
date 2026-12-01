@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { Portal } from "@solidjs/web";
 
@@ -115,7 +115,7 @@ export function Switch(props: {
         aria-label={props.label}
         class={[
           "relative mt-1 h-4 w-7 shrink-0 rounded-full border transition-colors",
-          props.checked ? "border-shu bg-shu" : "border-rule bg-washi",
+          props.checked ? "border-shu bg-shu" : "border-muted bg-washi",
         ]}
         onClick={() => props.onChange(!props.checked)}
       >
@@ -130,10 +130,56 @@ export function Switch(props: {
   );
 }
 
-export function Sheet(props: { children: JSX.Element; onClose: () => void }) {
+export function Sheet(props: {
+  children: JSX.Element;
+  labelledBy: string;
+  onClose: () => void;
+  disabled?: boolean;
+}) {
+  let panel: HTMLElement | undefined;
+  let restore: HTMLElement | null = null;
+
+  const focusable = () => {
+    if (!panel) return [];
+    return Array.from(
+      panel.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((element) => element.offsetParent !== null);
+  };
+
+  onSettled(() => {
+    restore = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    focusable()[0]?.focus();
+    return () => {
+      if (restore && document.contains(restore)) restore.focus();
+    };
+  });
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      if (!props.disabled) props.onClose();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const list = focusable();
+    if (!list.length) return;
+    const first = list[0];
+    const last = list[list.length - 1];
+    const inside = panel?.contains(document.activeElement) ?? false;
+    if (event.shiftKey && (!inside || document.activeElement === first)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
   return (
     <Portal mount={document.body}>
-      <div class="fixed inset-0 z-40 flex items-center justify-center">
+      <div class="fixed inset-0 z-40 flex items-center justify-center" onKeyDown={onKeyDown}>
         <button
           type="button"
           aria-label="Close"
@@ -141,11 +187,64 @@ export function Sheet(props: { children: JSX.Element; onClose: () => void }) {
           style={{ background: "color-mix(in srgb, var(--ink) 45%, transparent)" }}
           onClick={props.onClose}
         />
-        <div class="motion-down relative w-[480px] max-w-[92vw] rounded-lg border border-rule bg-surface shadow-[0_24px_64px_rgba(20,19,17,0.24)]">
+        <div
+          ref={(el) => {
+            panel = el;
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={props.labelledBy}
+          tabindex={-1}
+          class="motion-down relative w-[480px] max-w-[92vw] rounded-lg border border-rule bg-surface shadow-[0_24px_64px_rgba(20,19,17,0.24)]"
+        >
           {props.children}
         </div>
       </div>
     </Portal>
+  );
+}
+
+export function SafeImage(props: {
+  src: string;
+  alt?: string;
+  class?: string;
+  style?: JSX.CSSProperties;
+  compact?: boolean;
+  label?: string;
+}) {
+  const [failed, setFailed] = createSignal(false);
+
+  createEffect(
+    () => props.src,
+    () => {
+      setFailed(false);
+    },
+  );
+
+  return (
+    <Show
+      when={!failed()}
+      fallback={
+        <div
+          class={["flex h-full w-full flex-col items-center justify-center gap-1 bg-washi text-muted", props.class]}
+          style={props.style}
+        >
+          <Icon name="warning" size={props.compact ? 14 : 20} />
+          <Show when={!props.compact}>
+            <span class="t-sm">{props.label ?? "Could not read this file"}</span>
+          </Show>
+        </div>
+      }
+    >
+      <img
+        src={props.src}
+        alt={props.alt ?? ""}
+        class={props.class}
+        style={props.style}
+        draggable={false}
+        onError={() => setFailed(true)}
+      />
+    </Show>
   );
 }
 

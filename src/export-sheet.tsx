@@ -111,9 +111,11 @@ export function ExportSheet() {
   }
 
   return (
-    <Sheet onClose={close}>
+    <Sheet labelledBy="export-title" onClose={close} disabled={phase() === "running"}>
       <div class="flex items-center justify-between border-b border-rule px-4 py-3">
-        <h2 class="t-h1">Export</h2>
+        <h1 id="export-title" class="t-h1">
+          Export
+        </h1>
         <button
           type="button"
           class="btn btn-ghost btn-icon"
@@ -164,8 +166,8 @@ export function ExportSheet() {
             </div>
           </div>
 
-          <div>
-            <div class="t-caps mb-2 text-muted">Conflict resolution</div>
+          <fieldset>
+            <legend class="t-caps mb-2 text-muted">Conflict resolution</legend>
             <div class="flex items-center gap-5">
               <label class="t-body flex items-center gap-2">
                 <input
@@ -193,11 +195,11 @@ export function ExportSheet() {
                 Files with the same name in the output folder will be replaced.
               </div>
             </Show>
-          </div>
+          </fieldset>
 
           <Show when={phase() === "running"}>
             <div>
-              <div class="h-0.5 w-full bg-rule">
+              <div class="track h-0.5 w-full">
                 <div
                   class="h-full bg-shu transition-[width] duration-150"
                   style={{ width: `${progress()}%` }}
@@ -213,7 +215,7 @@ export function ExportSheet() {
           </Show>
 
           <Show when={error()}>
-            <div class="t-sm text-shu">{error()}</div>
+            <div class="t-sm text-shu-text">{error()}</div>
           </Show>
         </div>
 
@@ -250,9 +252,13 @@ export function ExportSheet() {
 
           <Show when={written().length > 0}>
             <div>
-              <div class="t-caps mb-1 text-muted">Total bytes saved</div>
-              <div class="t-display text-matcha">
-                {formatBytes(Math.max(0, bytesIn() - bytesOut()))} · {savedPercent()}%
+              <div class="t-caps mb-1 text-muted">
+                {bytesOut() > bytesIn() ? "Total size change" : "Total bytes saved"}
+              </div>
+              <div class={["t-display", bytesOut() > bytesIn() ? "text-ink" : "text-matcha"]}>
+                {bytesOut() > bytesIn()
+                  ? `+${formatBytes(bytesOut() - bytesIn())} · +${Math.abs(savedPercent())}%`
+                  : `${formatBytes(bytesIn() - bytesOut())} · ${savedPercent()}%`}
               </div>
             </div>
           </Show>
@@ -264,10 +270,10 @@ export function ExportSheet() {
 
           <Show when={failed().length > 0}>
             <div class="rounded-sm border border-rule p-2">
-              <div class="t-sm mb-1 text-shu">{failed().length} failed</div>
+              <div class="t-sm mb-1 text-shu-text">{failed().length} failed</div>
               <For each={failed()}>
                 {(result) => (
-                  <div class="t-sm text-shu">
+                  <div class="t-sm text-shu-text">
                     {result.path.split(/[\\/]/).pop()}: {result.error ?? "unknown error"}
                   </div>
                 )}

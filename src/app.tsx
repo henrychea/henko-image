@@ -8,6 +8,7 @@ import {
   addPaths,
   app,
   current,
+  imageExtensions,
   openSheet,
   outDims,
   previewFor,
@@ -76,7 +77,7 @@ function TopBar() {
         <button
           type="button"
           class="btn btn-primary"
-          disabled={app.items.length === 0}
+          disabled={app.items.length === 0 || app.importing !== null}
           onClick={openSheet}
         >
           <Icon name="export" size={14} />
@@ -91,7 +92,7 @@ function Empty() {
   const choose = async () => {
     const files = await open({
       multiple: true,
-      filters: [{ name: "Images", extensions: ["jpg", "jpeg", "png", "webp", "avif"] }],
+      filters: [{ name: "Images", extensions: imageExtensions }],
     });
     if (Array.isArray(files)) await addPaths(files);
     else if (typeof files === "string") await addPaths([files]);
@@ -100,31 +101,33 @@ function Empty() {
   return (
     <main class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-surface">
       <div class="motion-fade flex w-[480px] max-w-[80vw] flex-col items-center text-center">
-        <div class="t-display">変更</div>
+        <h1 class="t-display">変更</h1>
         <div class="t-caps mt-2 text-muted">Change your images</div>
         <p class="t-body mt-4 max-w-[400px] text-muted">
           Crop, resize, upscale, compress and convert images into the size and format you need,
           entirely on this machine.
         </p>
 
-        <div
+        <button
+          type="button"
           class={[
             "asanoha mt-8 flex h-[220px] w-full flex-col items-center justify-center rounded-lg border border-dashed px-12 transition-colors",
             app.dragActive
               ? "border-solid border-shu bg-surface"
-              : "border-rule bg-washi hover:border-shu hover:bg-surface",
+              : "border-muted bg-washi hover:border-shu hover:bg-surface",
           ]}
+          onClick={choose}
         >
           <Icon name="upload" size={24} class="text-muted" />
-          <div class="t-body mt-3">Drag and drop your images here</div>
-          <div class="t-sm text-muted">Processed locally, never uploaded</div>
-        </div>
+          <span class="t-body mt-3">Drag and drop your images here</span>
+          <span class="t-sm text-muted">Processed locally, never uploaded</span>
+        </button>
 
         <button type="button" class="btn btn-ghost mt-6" onClick={choose}>
           <Icon name="folder" size={14} />
           Choose files…
         </button>
-        <div class="t-sm mt-3 text-muted">JPEG · PNG · WebP · AVIF</div>
+        <div class="t-sm mt-3 text-muted">JPEG · PNG · WebP · TIFF · BMP · GIF · AVIF</div>
       </div>
     </main>
   );
@@ -142,17 +145,18 @@ function Workspace() {
 
 function StatusBar() {
   const index = () => app.items.findIndex((item) => item.id === app.selected) + 1;
+  const done = () => app.items.filter((item) => item.status === "done").length;
   const dims = () => {
     const item = current();
-    if (!item) return "—";
+    if (!item) return "n/a";
     const size = outDims(item);
     return `${size.w} × ${size.h}`;
   };
   const saved = () => {
     const item = current();
-    if (!item) return "—";
+    if (!item) return "n/a";
     const preview = previewFor(item);
-    return preview ? percent(item.bytes, preview.bytes) : "—";
+    return preview ? percent(item.bytes, preview.bytes) : "n/a";
   };
   const progress = () => {
     const state = app.export;
@@ -163,7 +167,7 @@ function StatusBar() {
   return (
     <footer class="relative flex h-7 shrink-0 items-center gap-2 border-t border-rule bg-surface px-4">
       <Show when={app.export}>
-        <div class="absolute inset-x-0 top-0 h-0.5 bg-rule">
+        <div class="track absolute inset-x-0 top-0 h-0.5">
           <div
             class="h-full bg-shu transition-[width] duration-150"
             style={{ width: `${progress()}%` }}
@@ -178,14 +182,22 @@ function StatusBar() {
       <span class="t-mono text-muted">·</span>
       <span class="t-mono text-muted">{dims()}</span>
       <span class="t-mono text-muted">·</span>
-      <span class="t-mono text-muted">{current()?.target.toUpperCase() ?? "—"}</span>
+      <span class="t-mono text-muted">{current()?.target.toUpperCase() ?? "n/a"}</span>
       <span class="t-mono text-muted">·</span>
       <span class="t-mono text-muted">{saved()}</span>
-      <Show when={current()}>
-        {(item) => (
-          <span class="t-mono ml-auto text-muted">{formatBytes(item().bytes)}</span>
-        )}
-      </Show>
+      <span class="t-mono ml-auto flex items-center gap-2 text-muted">
+        <Show when={done() > 0}>
+          <span>{done()} done</span>
+          <span>·</span>
+        </Show>
+        <Show when={current()}>
+          {(item) => (
+            <span>
+              {formatBytes(item().status === "done" ? item().outBytes : item().bytes)}
+            </span>
+          )}
+        </Show>
+      </span>
     </footer>
   );
 }
@@ -195,7 +207,11 @@ function ToastHost() {
     <Show when={app.toast}>
       {(toastValue) => (
         <div class="pointer-events-none fixed bottom-9 left-1/2 z-50 -translate-x-1/2">
-          <div class="toast motion-up flex items-center gap-2">
+          <div
+            class="toast motion-up flex items-center gap-2"
+            role="status"
+            aria-live={toastValue().error ? "assertive" : "polite"}
+          >
             <Show when={toastValue().error}>
               <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-shu" />
             </Show>
@@ -267,7 +283,7 @@ export default function App() {
         if (disposed) unlistenProgress();
         else cleanups.push(unlistenProgress);
       } catch {
-        toast("Desktop events are unavailable", true);
+        toast("Drag and drop needs the desktop window. Use Choose files instead.", true);
       }
     })();
 

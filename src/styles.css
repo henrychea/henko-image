@@ -1,5 +1,58 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Noto Sans JP";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/noto-sans-jp-latin-400.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Noto Sans JP";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./assets/fonts/noto-sans-jp-latin-500.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Noto Serif JP";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./assets/fonts/noto-serif-jp-latin-600.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Noto Serif JP";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./assets/fonts/noto-serif-jp-115-600.woff2") format("woff2");
+  unicode-range: U+7C, U+3080, U+4EE5, U+5148, U+516C, U+521D, U+5225, U+529B, U+52A0, U+53EF,
+    U+56DE, U+56FD, U+5909, U+591A, U+5B66, U+5B9F, U+5BB6, U+5BFE, U+5E73, U+5E83, U+5EA6, U+5F53,
+    U+6027, U+610F, U+6210, U+6240, U+660E, U+66F4, U+66F8, U+6709, U+6771, U+697D, U+69D8, U+6A5F,
+    U+6C34, U+6CBB, U+73FE, U+756A, U+7684, U+771F, U+793A, U+7F8E, U+898F, U+8A2D, U+8A71, U+8FD1,
+    U+9078, U+9577, U+96FB, U+FF5E;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/jetbrains-mono-latin-400.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @theme {
   --font-sans: "Noto Sans JP", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Noto Serif JP", ui-serif, Georgia, serif;
@@ -16,6 +69,10 @@
   --color-shu-active: #932f1f;
   --color-ai: #2e4a62;
   --color-matcha: #7a8b5c;
+  --color-ai-text: var(--ai-text);
+  --color-shu-text: var(--shu-text);
+  --color-matcha-text: var(--matcha-text);
+  --color-on-shu: var(--on-shu);
   --color-washi: var(--washi);
   --color-surface: var(--surface);
   --color-ink: var(--ink);
@@ -29,6 +86,11 @@
   --ink: #1e1b16;
   --muted: #6b655a;
   --rule: #d9d2c3;
+  --ai-text: #2e4a62;
+  --shu-text: #c3402a;
+  --matcha-text: #5a6a40;
+  --on-shu: #fbf8f2;
+  --track: var(--rule);
   color-scheme: light;
 }
 
@@ -38,6 +100,11 @@
   --ink: #ede7da;
   --muted: #9a9385;
   --rule: #3a3631;
+  --ai-text: #a8bfd4;
+  --shu-text: #e06a50;
+  --matcha-text: #9db07b;
+  --on-shu: #fbf8f2;
+  --track: color-mix(in srgb, var(--rule), var(--ink) 25%);
   color-scheme: dark;
 }
 
@@ -71,8 +138,24 @@
     cursor: pointer;
   }
 
+  fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+
+  legend {
+    padding: 0;
+  }
+
   button:disabled {
-    cursor: default;
+    cursor: not-allowed;
+  }
+
+  :where(button, [role="switch"]):focus-visible {
+    outline: 2px solid var(--color-shu);
+    outline-offset: 1px;
   }
 
   ::selection {
@@ -161,13 +244,13 @@
   }
 
   .btn:focus-visible {
-    outline: 2px solid rgba(195, 64, 42, 0.35);
+    outline: 2px solid var(--color-shu);
     outline-offset: 1px;
   }
 
   .btn-primary {
     background: var(--color-shu);
-    color: var(--surface);
+    color: var(--on-shu);
   }
 
   .btn-primary:hover:not(:disabled) {
@@ -216,7 +299,7 @@
   .field {
     height: 28px;
     width: 100%;
-    border: 1px solid var(--rule);
+    border: 1px solid var(--muted);
     border-radius: var(--radius-sm);
     background: var(--surface);
     padding: 0 10px;
@@ -229,10 +312,10 @@
     color: var(--muted);
   }
 
-  .field:focus {
-    outline: none;
+  .field:focus-visible {
+    outline: 2px solid var(--color-shu);
+    outline-offset: 0;
     border-color: var(--color-shu);
-    box-shadow: 0 0 0 2px rgba(195, 64, 42, 0.18);
   }
 
   .seg {
@@ -241,7 +324,7 @@
     height: 28px;
     padding: 2px;
     background: var(--washi);
-    border: 1px solid var(--rule);
+    border: 1px solid var(--muted);
     border-radius: var(--radius-md);
   }
 
@@ -262,7 +345,7 @@
   }
 
   .seg > button:focus-visible {
-    outline: 2px solid rgba(195, 64, 42, 0.35);
+    outline: 2px solid var(--color-shu);
     outline-offset: -1px;
   }
 
@@ -319,7 +402,19 @@
   }
 
   .slider:focus-visible::-webkit-slider-thumb {
-    box-shadow: 0 0 0 4px rgba(195, 64, 42, 0.16);
+    box-shadow:
+      0 0 0 2px var(--surface),
+      0 0 0 4px var(--color-shu);
+  }
+
+  .slider:focus-visible::-moz-range-thumb {
+    box-shadow:
+      0 0 0 2px var(--surface),
+      0 0 0 4px var(--color-shu);
+  }
+
+  .track {
+    background: var(--track);
   }
 
   .slider::-moz-range-track {
@@ -401,10 +496,6 @@
   .motion-fade {
     animation: ink-fade 220ms var(--ease-ink) both;
   }
-
-  .sweep {
-    animation: sweep 1.6s linear infinite;
-  }
 }
 
 @keyframes ink-down {
@@ -435,15 +526,6 @@
   }
   to {
     opacity: 1;
-  }
-}
-
-@keyframes sweep {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(100%);
   }
 }
 

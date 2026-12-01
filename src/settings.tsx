@@ -31,7 +31,7 @@ function Settings() {
   return (
     <main class="min-h-0 flex-1 overflow-y-auto bg-washi">
       <div class="motion-fade mx-auto max-w-[560px] px-6 py-8">
-        <div class="t-h1">Settings</div>
+        <h1 class="t-h1">Settings</h1>
         <div class="t-sm mt-1 text-muted">Defaults apply to images added from now on.</div>
 
         <Section title="Appearance">
@@ -118,12 +118,6 @@ function Settings() {
               note="Orientation is applied before encoding; other metadata is dropped."
             />
             <Switch
-              checked={app.settings.openSheetOnFinish}
-              onChange={(value) => setSetting("openSheetOnFinish", value)}
-              label="Open export sheet automatically when the queue finishes"
-              note="Waits for batch work to settle before showing the sheet."
-            />
-            <Switch
               checked={app.settings.preserveWindow}
               onChange={(value) => setSetting("preserveWindow", value)}
               label="Preserve window size and position"
@@ -136,24 +130,21 @@ function Settings() {
           <div class="card">
             <div class="flex items-baseline justify-between">
               <div class="t-h1">変更 Henko</div>
-              <div class="t-mono text-muted">v1.0.0</div>
+              <div class="t-mono text-muted">v1.1.0</div>
             </div>
             <div class="t-sm mt-1 text-muted">
               A quiet desktop tool for cropping, resizing, upscaling, compressing and converting
-              images. Everything runs locally.
+              images. Images never leave this machine.
             </div>
             <div class="t-mono mt-4 text-muted">
-              Build target: Tauri 2 · SolidJS 2 · Rust image
-            </div>
-            <div class="t-sm mt-1 text-muted">
-              Crafted with Tauri, SolidJS and the Rust image crate.
+              Build target: Tauri 2 · SolidJS 2 · Rust image 0.25
             </div>
           </div>
         </Section>
 
         <div class="mt-8 flex items-center gap-2 border-t border-rule pt-4 text-muted">
           <Icon name="image" size={14} />
-          <span class="t-sm">JPEG · PNG · WebP · AVIF</span>
+          <span class="t-sm">JPEG · PNG · WebP · TIFF · BMP · GIF · AVIF</span>
         </div>
       </div>
     </main>

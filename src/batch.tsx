@@ -1,42 +1,66 @@
-import { For } from "solid-js";
+import { For, Show } from "solid-js";
+import { open } from "@tauri-apps/plugin-dialog";
 import type { Status } from "./types";
-import { app, clearItems, removeItem, selectItem } from "./store";
-import { formatBytes, Icon } from "./ui";
+import { addPaths, app, clearItems, imageExtensions, removeItem, selectItem } from "./store";
+import { formatBytes, Icon, SafeImage } from "./ui";
 
 const statusText: Record<Status, string> = {
   ready: "Ready",
   editing: "Editing",
-  queued: "Queued",
   done: "Done",
 };
 
 const statusDot: Record<Status, string> = {
-  ready: "bg-rule",
+  ready: "bg-muted",
   editing: "bg-shu",
-  queued: "bg-muted",
   done: "bg-matcha",
 };
 
 export function Batch() {
   const exporting = () => app.export !== null;
 
+  const choose = async () => {
+    const files = await open({
+      multiple: true,
+      filters: [{ name: "Images", extensions: imageExtensions }],
+    });
+    if (Array.isArray(files)) await addPaths(files);
+    else if (typeof files === "string") await addPaths([files]);
+  };
+
   return (
     <aside class="flex w-60 shrink-0 flex-col overflow-hidden bg-washi">
       <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-rule px-3">
         <span class="t-caps shrink-0 text-muted">Queue ({app.items.length})</span>
-        <div class="flex min-w-0 items-center gap-2">
-          <span class="t-mono shrink-0 text-muted">
-            {app.items.filter((i) => i.status === "done").length} done
-          </span>
-          <button
-            type="button"
-            class="t-sm shrink-0 text-muted transition-colors hover:text-shu disabled:hover:text-muted"
-            disabled={exporting() || app.items.length === 0}
-            onClick={clearItems}
-          >
-            Clear
-          </button>
-        </div>
+        <Show
+          when={app.importing}
+          fallback={
+            <div class="flex min-w-0 items-center gap-2">
+              <button
+                type="button"
+                class="t-sm shrink-0 text-muted transition-colors hover:text-shu-text disabled:hover:text-muted"
+                disabled={exporting()}
+                onClick={choose}
+              >
+                + Add
+              </button>
+              <button
+                type="button"
+                class="t-sm shrink-0 text-muted transition-colors hover:text-shu-text disabled:hover:text-muted"
+                disabled={exporting() || app.items.length === 0}
+                onClick={clearItems}
+              >
+                Clear
+              </button>
+            </div>
+          }
+        >
+          {(state) => (
+            <span class="t-mono truncate text-muted">
+              Reading {state().done} of {state().total}
+            </span>
+          )}
+        </Show>
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto">
         <For each={app.items}>
@@ -58,7 +82,7 @@ export function Batch() {
                     item.id === app.selected ? "border-shu ring-2 ring-shu/20" : "border-rule",
                   ]}
                 >
-                  <img src={item.url} alt="" class="h-full w-full object-cover" draggable={false} />
+                  <SafeImage src={item.url} compact class="h-full w-full object-cover" />
                 </span>
                 <span class="min-w-0 flex-1">
                   <span class="t-mono block truncate">{item.name}</span>
@@ -66,7 +90,7 @@ export function Batch() {
                     <span class={["h-1.5 w-1.5 rounded-full", statusDot[item.status]]} />
                     {statusText[item.status]}
                   </span>
-                  <span class="t-mono block text-[10px] text-muted">
+                  <span class="t-mono block text-muted">
                     {item.w} × {item.h} · {formatBytes(item.bytes)}
                   </span>
                 </span>
@@ -74,7 +98,7 @@ export function Batch() {
               <button
                 type="button"
                 class={[
-                  "my-2 mr-1.5 flex h-6 w-6 shrink-0 items-center justify-center self-start rounded-md text-muted transition-colors hover:text-shu",
+                  "my-2 mr-1.5 flex h-6 w-6 shrink-0 items-center justify-center self-start rounded-md text-muted transition-colors hover:text-shu-text",
                   exporting()
                     ? "opacity-0"
                     : item.id === app.selected

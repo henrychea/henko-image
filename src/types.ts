@@ -3,7 +3,8 @@ export type Fmt = "jpeg" | "png" | "webp" | "avif";
 export type Fit = "fit" | "fill" | "stretch" | "none";
 export type UpscaleMethod = "clean" | "sharp" | "pixel";
 export type Theme = "light" | "dark" | "system";
-export type Status = "ready" | "editing" | "queued" | "done";
+export type Status = "ready" | "editing" | "done";
+export type PngLevel = 0 | 1 | 2;
 
 export type Crop = { x: number; y: number; w: number; h: number };
 export type Resize = { w: number; h: number; fit: Fit };
@@ -26,7 +27,15 @@ export type Probe = {
   meta: string[];
 };
 
-export type Preview = { key: string; bytes: number; url: string };
+export type Preview = {
+  key: string;
+  bytes: number;
+  url: string;
+  width: number;
+  height: number;
+  usedQuality: number;
+  referenceUrl: string | null;
+};
 
 export type Item = {
   id: string;
@@ -41,6 +50,9 @@ export type Item = {
   ops: Ops;
   quality: number;
   target: Fmt;
+  lossless: boolean;
+  pngLevel: PngLevel;
+  targetKb: number | null;
   strip: boolean;
   status: Status;
   preview: Preview | null;
@@ -55,10 +67,23 @@ export type Settings = {
   defaultFit: Fit;
   rememberOutDir: boolean;
   stripByDefault: boolean;
-  openSheetOnFinish: boolean;
   preserveWindow: boolean;
   outDir: string;
   pattern: string;
+};
+
+export type Preset = {
+  id: string;
+  name: string;
+  resize: Resize | null;
+  upscale: Upscale | null;
+  quality: number;
+  target: Fmt;
+  lossless: boolean;
+  pngLevel: PngLevel;
+  targetKb: number | null;
+  strip: boolean;
+  builtin?: boolean;
 };
 
 export type ExportJob = {
@@ -66,6 +91,10 @@ export type ExportJob = {
   ops: Ops;
   quality: number;
   format: Fmt;
+  lossless: boolean;
+  pngLevel: PngLevel;
+  targetKb: number | null;
+  strip: boolean;
 };
 
 export type ExportResult = {

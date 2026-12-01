@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-use pipeline::{Format, Ops};
+use pipeline::{EncodeOptions, Format, Ops};
 use serde::{Deserialize, Serialize};
 use tauri::Emitter;
 
@@ -14,6 +14,10 @@ use tauri::Emitter;
 struct Preview {
     bytes_len: usize,
     data: String,
+    width: u32,
+    height: u32,
+    used_quality: u8,
+    reference_data: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -23,6 +27,25 @@ struct ExportJob {
     ops: Ops,
     quality: u8,
     format: Format,
+    #[serde(default)]
+    lossless: bool,
+    #[serde(default = "pipeline::default_png_level")]
+    png_level: u8,
+    #[serde(default)]
+    target_kb: Option<u32>,
+    #[serde(default = "pipeline::default_true")]
+    strip: bool,
+}
+
+impl ExportJob {
+    fn encode_options(&self) -> EncodeOptions {
+        EncodeOptions {
+            lossless: self.lossless,
+            png_level: self.png_level,
+            target_kb: self.target_kb,
+            strip: self.strip,
+        }
+    }
 }
 
 #[derive(Serialize, Clone)]
@@ -54,18 +77,96 @@ async fn probe(path: String) -> Result<pipeline::Probe, String> {
 }
 
 #[tauri::command]
-async fn preview(path: String, ops: Ops, quality: u8, format: Format) -> Result<Preview, String> {
+#[allow(clippy::too_many_arguments)]
+async fn preview(
+    path: String,
+    ops: Ops,
+    quality: u8,
+    format: Format,
+    lossless: Option<bool>,
+    png_level: Option<u8>,
+    target_kb: Option<u32>,
+    strip: Option<bool>,
+    include_reference: Option<bool>,
+) -> Result<Preview, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let image = pipeline::decode(Path::new(&path))?;
+        let opts = EncodeOptions {
+            lossless: lossless.unwrap_or(false),
+            png_level: png_level.unwrap_or_else(pipeline::default_png_level),
+            target_kb,
+            strip: strip.unwrap_or(true),
+        };
+        let (image, meta) = pipeline::decode_with_meta(Path::new(&path))?;
         let image = pipeline::transform(image, &ops);
-        let bytes = pipeline::encode(&image, format, quality)?;
+        let (bytes, used_quality) =
+            pipeline::encode_with_options(&image, format, quality, opts, &meta)?;
+        let reference_data = if include_reference.unwrap_or(false) {
+            Some(base64(&pipeline::preview_reference(&image)))
+        } else {
+            None
+        };
         Ok(Preview {
             bytes_len: bytes.len(),
             data: base64(&bytes),
+            width: image.width(),
+            height: image.height(),
+            used_quality,
+            reference_data,
         })
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn expand_paths(paths: Vec<String>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || expand_paths_sync(paths))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+fn expand_paths_sync(paths: Vec<String>) -> Vec<String> {
+    let mut found = Vec::new();
+    for raw in paths {
+        let path = PathBuf::from(raw);
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.is_file() {
+            found.push(path.to_string_lossy().into_owned());
+        } else if meta.is_dir() {
+            walk(&path, &mut found);
+        }
+    }
+    found.sort();
+    found.dedup();
+    found
+}
+
+fn walk(dir: &Path, found: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.is_dir() {
+            walk(&path, found);
+        } else if meta.is_file() && pipeline::is_supported(&path) {
+            found.push(path.to_string_lossy().into_owned());
+        }
+    }
 }
 
 #[tauri::command]
@@ -157,13 +258,19 @@ fn export_one(job: &ExportJob, out_dir: &Path, pattern: &str, overwrite: bool) -
         error: Some(error),
     };
 
-    let image = match pipeline::decode(source) {
-        Ok(image) => image,
+    let (image, meta) = match pipeline::decode_with_meta(source) {
+        Ok(decoded) => decoded,
         Err(error) => return fail(error),
     };
     let image = pipeline::transform(image, &job.ops);
-    let encoded = match pipeline::encode(&image, job.format, job.quality) {
-        Ok(bytes) => bytes,
+    let encoded = match pipeline::encode_with_options(
+        &image,
+        job.format,
+        job.quality,
+        job.encode_options(),
+        &meta,
+    ) {
+        Ok((bytes, _)) => bytes,
         Err(error) => return fail(error),
     };
     let name = pipeline::resolve_name(pattern, source, image.width(), image.height(), job.format);
@@ -223,7 +330,71 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![probe, preview, export])
+        .invoke_handler(tauri::generate_handler![
+            probe,
+            preview,
+            expand_paths,
+            export
+        ])
         .run(tauri::generate_context!("tauri.conf.json"))
         .expect("failed to start Henko");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicU64;
+
+    fn temp_dir() -> PathBuf {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|value| value.as_nanos())
+            .unwrap_or(0);
+        std::env::temp_dir().join(format!(
+            "henko-expand-{stamp}-{}",
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ))
+    }
+
+    #[test]
+    fn expand_paths_walks_nested_dirs() {
+        let root = temp_dir();
+        let nested = root.join("nested");
+        let deep = nested.join("deep");
+        let hidden_dir = root.join(".hidden");
+        std::fs::create_dir_all(&deep).expect("make deep dir");
+        std::fs::create_dir_all(&hidden_dir).expect("make hidden dir");
+
+        let files = [
+            root.join("a.png"),
+            nested.join("b.JPG"),
+            deep.join("c.webp"),
+            root.join("skip.txt"),
+            root.join(".hidden.png"),
+            hidden_dir.join("d.gif"),
+        ];
+        for file in &files {
+            std::fs::write(file, b"x").expect("write file");
+        }
+
+        let found = expand_paths_sync(vec![root.to_string_lossy().into_owned()]);
+        let expected: Vec<String> = vec![
+            root.join("a.png").to_string_lossy().into_owned(),
+            nested.join("b.JPG").to_string_lossy().into_owned(),
+            deep.join("c.webp").to_string_lossy().into_owned(),
+        ];
+        let mut expected = expected;
+        expected.sort();
+        assert_eq!(found, expected);
+
+        let twice = expand_paths_sync(vec![
+            root.to_string_lossy().into_owned(),
+            root.to_string_lossy().into_owned(),
+            root.join("a.png").to_string_lossy().into_owned(),
+        ]);
+        assert_eq!(twice, expected);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

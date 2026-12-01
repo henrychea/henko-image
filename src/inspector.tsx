@@ -1,25 +1,33 @@
-import { createMemo, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import type { Fit, Fmt, Upscale as UpscaleSettings, UpscaleMethod } from "./types";
 import {
   app,
   applyCrop,
+  applyPreset,
   applyResize,
+  applyToAll,
   applyUpscale,
   baseDims,
   current,
   defaultUpscale,
+  deletePreset,
   markApplied,
+  outDims,
   previewFor,
   resizeDims,
   resetCrop,
   resetUpscale,
   rotateBy,
+  savePreset,
   setAspect,
   setDraftResize,
   setDraftUpscale,
+  setLossless,
+  setPngLevel,
   setQuality,
   setStrip,
   setTarget,
+  setTargetKb,
   setTool,
   toggleLock,
   toggleFlip,
@@ -150,7 +158,7 @@ function CropPanel() {
 
           <div class="mt-4 flex items-center justify-between">
             <button type="button" class="btn btn-ghost" onClick={resetCrop}>
-              Reset
+              Reset transform
             </button>
             <button type="button" class="btn btn-primary" onClick={applyCrop}>
               Apply crop
@@ -293,8 +301,13 @@ function ResizePanel() {
           <span class="t-mono">{areaChange()}</span>
         </div>
 
-        <div class="mt-4 flex justify-end">
-          <button type="button" class="btn btn-primary" onClick={applyResize}>
+        <div class="mt-4 flex items-center justify-between gap-2">
+          <Show when={app.items.length > 1}>
+            <button type="button" class="btn btn-ghost" onClick={() => applyToAll("resize")}>
+              Apply to all
+            </button>
+          </Show>
+          <button type="button" class="btn btn-primary ml-auto" onClick={applyResize}>
             Apply resize
           </button>
         </div>
@@ -309,75 +322,152 @@ function CompressPanel() {
     const it = item();
     return it ? previewFor(it) : null;
   };
+  const lossy = () => {
+    const it = item();
+    if (!it || it.target === "png") return false;
+    return !(it.target === "webp" && it.lossless);
+  };
+  const targetOn = () => {
+    const value = item()?.targetKb;
+    return value !== null && value !== undefined;
+  };
   const helper = () => {
     const it = item();
     if (!it) return "";
-    if (it.target === "png") return "PNG is lossless; quality is ignored.";
+    if (it.target === "png") return "PNG is lossless. Compression level trades encode time for size.";
     if (it.target === "avif") return "AVIF compresses hardest and encodes slowest.";
     if (it.target === "jpeg") return "JPEG drops transparency and smooths fine detail.";
+    if (it.lossless) return "Lossless WebP keeps every pixel; quality is ignored.";
     return "Lossy WebP keeps transparency at every quality.";
   };
   const saved = () => {
     const it = item();
     const p = preview();
-    if (!it || !p) return "—";
+    if (!it || !p) return "n/a";
     const change = Math.round((1 - p.bytes / it.bytes) * 100);
     return `${change > 0 ? "−" : change < 0 ? "+" : ""}${Math.abs(change)}%`;
   };
   const dims = () => {
     const it = item();
     if (!it) return "";
-    return `${it.w} × ${it.h} (unchanged)`;
+    const size = outDims(it);
+    return `${size.w} × ${size.h} px`;
   };
 
   return (
     <Show when={item()}>
       {(it) => (
         <div class="card motion-down">
-            <div class="flex items-center justify-between">
-            <span class="t-caps text-muted">Quality</span>
-            <input
-              class="field w-16 text-right"
-              type="number"
-              min="1"
-              max="100"
-              value={it().quality}
-              onChange={(event) => setQuality(Number(event.currentTarget.value))}
-              aria-label="Quality"
+          <Show when={it().target === "png"}>
+            <div class="t-caps mb-2 text-muted">PNG compression level</div>
+            <Segmented
+              value={String(it().pngLevel)}
+              options={[
+                { value: "0", label: "Fast" },
+                { value: "1", label: "Balanced" },
+                { value: "2", label: "Best" },
+              ]}
+              label="PNG compression level"
+              onChange={(value) => setPngLevel(Number(value) as 0 | 1 | 2)}
+              class="w-full"
             />
-          </div>
-          <div class="mt-2">
-            <Slider
-              min={1}
-              max={100}
-              value={it().quality}
-              label="Quality"
-              onInput={(value) => setQuality(value)}
+          </Show>
+
+          <Show when={it().target === "webp"}>
+            <Switch
+              checked={it().lossless}
+              onChange={setLossless}
+              label="Lossless WebP"
+              note="Quality and target size are ignored."
             />
-          </div>
+          </Show>
+
+          <Show when={lossy()}>
+            <Switch
+              checked={targetOn()}
+              onChange={(on) => setTargetKb(on ? 200 : null)}
+              label="Target size (KB)"
+              note="The encoder searches for the highest quality that fits."
+            />
+            <Show when={targetOn()}>
+              <div class="relative mt-1 w-28">
+                <input
+                  class="field pr-9 text-right"
+                  type="number"
+                  min="1"
+                  value={it().targetKb ?? 200}
+                  aria-label="Target size in kilobytes"
+                  onChange={(event) => setTargetKb(Number(event.currentTarget.value))}
+                />
+                <span class="t-mono pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-muted">
+                  KB
+                </span>
+              </div>
+            </Show>
+            <Show when={!targetOn()}>
+              <div class="mt-3 flex items-center justify-between">
+                <span class="t-caps text-muted">Quality</span>
+                <input
+                  class="field w-16 text-right"
+                  type="number"
+                  min="1"
+                  max="100"
+                  value={it().quality}
+                  onChange={(event) => setQuality(Number(event.currentTarget.value))}
+                  aria-label="Quality"
+                />
+              </div>
+              <div class="mt-2">
+                <Slider
+                  min={1}
+                  max={100}
+                  value={it().quality}
+                  label="Quality"
+                  onInput={(value) => setQuality(value)}
+                />
+              </div>
+            </Show>
+          </Show>
+
           <div class="t-sm mt-1 mb-3 text-muted">{helper()}</div>
+          <Show when={lossy() && !targetOn()}>
+            <div class="t-sm mb-3 text-muted">
+              Encoder effort is fixed. Quality is the only size lever.
+            </div>
+          </Show>
 
           <div class="border-t border-rule pt-3">
             <div class="flex items-center justify-between py-1">
               <span class="t-sm text-muted">Estimated size</span>
-              <span class="t-mono">
-                {preview() ? formatBytes(preview()!.bytes) : "—"}
-              </span>
+              <span class="t-mono">{preview() ? formatBytes(preview()!.bytes) : "n/a"}</span>
             </div>
             <div class="flex items-center justify-between py-1">
               <span class="t-sm text-muted">Percent saved</span>
-              <span class="t-mono text-matcha">{saved()}</span>
+              <span class="t-mono text-matcha-text">{saved()}</span>
             </div>
             <div class="flex items-center justify-between py-1">
               <span class="t-sm text-muted">Dimensions</span>
               <span class="t-mono">{dims()}</span>
             </div>
+            <Show when={lossy() && targetOn()}>
+              <div class="flex items-center justify-between py-1">
+                <span class="t-sm text-muted">Quality</span>
+                <span class="t-mono">
+                  {preview() ? `Auto q${preview()!.usedQuality}` : "Auto"}
+                </span>
+              </div>
+            </Show>
           </div>
 
-          <div class="mt-4 flex justify-end">
+          <div class="mt-4 flex items-center justify-between gap-2">
+            <Show when={app.items.length > 1}>
+              <button type="button" class="btn btn-ghost" onClick={() => applyToAll("compress")}>
+                Apply to all
+              </button>
+            </Show>
             <button
               type="button"
-              class="btn btn-primary"
+              class="btn btn-primary ml-auto"
               onClick={() => markApplied(`Compression applied · ${it().target.toUpperCase()}`)}
             >
               Apply compression
@@ -411,10 +501,10 @@ function FormatPanel() {
             class="w-full"
           />
 
-          <Show when={it().target === "png"}>
+          <Show when={it().target === "png" || (it().target === "webp" && it().lossless)}>
             <div class="t-mono mt-3 text-muted">lossless · quality ignored</div>
           </Show>
-          <Show when={it().target !== "png"}>
+          <Show when={it().target !== "png" && !(it().target === "webp" && it().lossless)}>
             <div class="mt-3 flex items-center justify-between">
               <span class="t-caps text-muted">Compression quality</span>
               <input
@@ -429,7 +519,7 @@ function FormatPanel() {
             </div>
             <Show when={it().target !== "jpeg"}>
               <div class="t-sm mt-1 text-muted">
-                Encoder effort is fixed for consistent speed; quality drives the size.
+                Encoder effort is fixed. Quality is the only size lever.
               </div>
             </Show>
           </Show>
@@ -439,17 +529,22 @@ function FormatPanel() {
               checked={it().strip}
               onChange={setStrip}
               label="Strip metadata"
-              note="Orientation is applied; EXIF, GPS and profiles are dropped when re-encoding."
+              note="Orientation is always applied. Turn off to preserve EXIF and ICC profiles on JPEG, PNG, and WebP."
             />
             <div class="t-mono mt-1 text-muted">
               Detected: {it().meta.length ? it().meta.join(" · ") : "none"}
             </div>
           </div>
 
-          <div class="mt-3 flex justify-end">
+          <div class="mt-3 flex items-center justify-between gap-2">
+            <Show when={app.items.length > 1}>
+              <button type="button" class="btn btn-ghost" onClick={() => applyToAll("format")}>
+                Apply to all
+              </button>
+            </Show>
             <button
               type="button"
-              class="btn btn-primary"
+              class="btn btn-primary ml-auto"
               onClick={() => markApplied(`Format applied · ${it().target.toUpperCase()}`)}
             >
               Apply format
@@ -554,13 +649,13 @@ function UpscalePanel() {
             </div>
             <div class="flex items-center justify-between py-1">
               <span class="t-sm text-muted">Status</span>
-              <span class={["t-mono", applied() ? "text-matcha" : "text-muted"]}>
+              <span class={["t-mono", applied() ? "text-matcha-text" : "text-muted"]}>
                 {applied() ? "Applied" : "Not applied"}
               </span>
             </div>
           </div>
 
-          <div class="mt-4 flex items-center justify-between">
+          <div class="mt-4 flex items-center justify-between gap-2">
             <button
               type="button"
               class="btn btn-ghost"
@@ -569,7 +664,12 @@ function UpscalePanel() {
             >
               Reset
             </button>
-            <button type="button" class="btn btn-primary" onClick={applyUpscale}>
+            <Show when={app.items.length > 1}>
+              <button type="button" class="btn btn-ghost" onClick={() => applyToAll("upscale")}>
+                Apply to all
+              </button>
+            </Show>
+            <button type="button" class="btn btn-primary ml-auto" onClick={applyUpscale}>
               Apply upscale
             </button>
           </div>
@@ -579,9 +679,105 @@ function UpscalePanel() {
   );
 }
 
+function Presets() {
+  const [picked, setPicked] = createSignal("");
+  const [saving, setSaving] = createSignal(false);
+  const [name, setName] = createSignal("");
+  const selected = () => app.presets.find((preset) => preset.id === picked()) ?? null;
+
+  const save = () => {
+    savePreset(name());
+    setName("");
+    setSaving(false);
+    setPicked("");
+  };
+
+  return (
+    <div class="border-b border-rule px-4 py-3">
+      <div class="t-caps mb-2 text-muted">Presets</div>
+      <div class="flex items-center gap-1.5">
+        <select
+          class="field min-w-0 flex-1"
+          aria-label="Presets"
+          value={picked()}
+          onChange={(event) => {
+            const id = event.currentTarget.value;
+            setPicked(id);
+            if (id) applyPreset(id);
+          }}
+        >
+          <option value="">Apply preset…</option>
+          <For each={app.presets}>
+            {(preset) => <option value={preset.id}>{preset.name}</option>}
+          </For>
+        </select>
+        <Show when={selected()}>
+          {(preset) => (
+            <Show when={!preset().builtin}>
+              <button
+                type="button"
+                class="btn btn-ghost btn-icon"
+                aria-label={`Delete preset ${preset().name}`}
+                title="Delete preset"
+                onClick={() => {
+                  deletePreset(preset().id);
+                  setPicked("");
+                }}
+              >
+                <Icon name="close" size={12} />
+              </button>
+            </Show>
+          )}
+        </Show>
+      </div>
+      <div class="mt-1.5 flex items-center gap-1.5">
+        <Show when={app.items.length > 1}>
+          <button
+            type="button"
+            class="btn btn-ghost"
+            disabled={!picked()}
+            onClick={() => applyPreset(picked(), true)}
+          >
+            Apply to all
+          </button>
+        </Show>
+        <button
+          type="button"
+          class="btn btn-ghost"
+          disabled={!current()}
+          onClick={() => setSaving(!saving())}
+        >
+          + Save
+        </button>
+      </div>
+      <Show when={saving()}>
+        <form
+          class="mt-1.5 flex items-center gap-1.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            save();
+          }}
+        >
+          <input
+            class="field min-w-0 flex-1"
+            placeholder="Preset name"
+            aria-label="Preset name"
+            value={name()}
+            onInput={(event) => setName(event.currentTarget.value)}
+          />
+          <button type="submit" class="btn btn-primary">
+            Save
+          </button>
+        </form>
+      </Show>
+    </div>
+  );
+}
+
 export function Inspector() {
   return (
     <aside class="flex w-[348px] shrink-0 flex-col overflow-y-auto border-l border-rule bg-surface">
+      <Presets />
       <div class="p-4">
         <Segmented
           value={app.tool}

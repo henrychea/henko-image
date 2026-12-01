@@ -32,7 +32,7 @@
   "applicationCategory": "MultimediaApplication",
   "applicationSubCategory": "Image editor",
   "operatingSystem": "macOS, Windows, Linux",
-  "softwareVersion": "1.0.0",
+  "softwareVersion": "1.1.0",
   "url": "https://henrychea.github.io/henko-image/",
   "downloadUrl": "https://github.com/henrychea/henko-image/releases/latest",
   "license": "https://opensource.org/license/mit",
@@ -44,8 +44,11 @@
     "Resize by width and height with a ratio lock, or by percentage, with Fit, Fill, Stretch and None",
     "Non-AI upscale at 1.5x, 2x, 3x and 4x up to 16384 px, with pre-upscale artifact removal, edge-aware sharpening and Catmull-Rom, Lanczos3 or nearest-neighbour filtering",
     "Compress at a quality from 1 to 100 with the encoded byte count shown live",
-    "Open JPEG, PNG and WebP; save JPEG, PNG, WebP or AVIF",
-    "Queue many images, remove single items or clear the queue, and export with a filename pattern such as {name}_{w}x{h}",
+    "Open JPEG, PNG, WebP, TIFF, BMP and GIF; save JPEG, PNG, WebP or AVIF",
+    "Queue many images, drop a folder to add every image inside it with subfolders included, remove single items or clear the queue, and apply one set of tool settings to every file",
+    "Compress by quality from 1 to 100 or to a target size in kilobytes, with lossless levels for WebP and PNG",
+    "Save tool settings as presets, compare the original and the export in Split View at 100% and 200%, and keep EXIF metadata and the ICC profile on request",
+    "Export with a filename pattern such as {name}_{w}x{h}",
     "Runs 100% locally with no uploads, no account, no ads and no telemetry"
   ]
 }
@@ -197,6 +200,7 @@ html[data-buttons="pill"] .btn--secondary:hover { background: color-mix(in oklab
 .wk__fig { position: relative; flex: 1 1 0; min-height: 0; margin: 12px 12px 0; border-radius: 4px; overflow: clip; background: #2c2a25; }
 .wk__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .wk__img--before { clip-path: inset(0 calc(100% - var(--split, 58%)) 0 0); }
+.wk__fig img { transform: scale(var(--zoom, 1)); transform-origin: 50% 50%; }
 .wk__div { position: absolute; top: 0; bottom: 0; left: var(--split, 58%); width: 1px; background: #fffdf9; opacity: .85; }
 .wk__div::after { content: ""; position: absolute; top: 50%; left: -8px; width: 17px; height: 17px; margin-top: -8px; border-radius: 50%;
   background: #fffdf9; box-shadow: 0 1px 4px rgb(0 0 0 / .35); }
@@ -288,7 +292,25 @@ main > section > .wrap > .grid.fill { grid-template-rows: 1fr; }
   #tools .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #tools .grid > .card { grid-column: auto; }
   #tools .panel { --p-h: 360px; }
-  .mo-lt__type { font-size: 132px; }
+  /* the statement fills a tall tablet screen: the type grows with it and the facts read across the width */
+  #offline .mo-lt__type { font-size: clamp(84px, min(13.4vw, 12vh), 140px); }
+  #offline .facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  #offline .facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-5);
+    padding-block: var(--s-5); border-bottom: 1px solid var(--line); }
+  #offline .facts dd { font-size: var(--t-stat); font-weight: 500; }
+}
+/* from 720 the four tool cards fit one tablet screen: the two rows share it and their panels take what is left */
+@media (min-width: 720px) and (max-width: 1023px) {
+  #tools { --h: 1; }
+  #tools > .wrap { display: flex; flex-direction: column; gap: var(--s-6); }
+  #tools > .wrap > * { align-self: stretch; }
+  #tools > .wrap > .group { display: contents; }
+  #tools > .wrap > .grid,
+  #tools > .wrap > .group > .grid { flex: 1 1 0; min-height: 0; }
+  #tools .panel { --p-h: 160px; }
+  /* the mocks keep their rows inside the shorter tablet panels */
+  #tools .hu-sec { padding: 12px; gap: 8px; }
+  #tools .fmts > div { padding: 4px 0; }
 }
 /* the window's content keeps clear of the frame's cut on the right (hero-collage runs 28px past it) */
 .hw .hu-bar, .hw__insp .hu-sec { padding-right: 44px; }
@@ -305,6 +327,7 @@ main > section > .wrap > .grid.fill { grid-template-rows: 1fr; }
   #export .split-col > .t-small, #download .split-col > p { display: none; }
   #questions .faq__item--wide { display: none; }
   #download .rows p { display: none; }
+  #download .rel-panel .hu-note { display: none; }
   #tools .hu-sec { padding-inline: 0; }
   .bars > .hu-kv:last-child, .fmts > div:nth-child(1), .fmts > div:nth-child(2) { display: none; }
   .fmts > div { padding: 4px 0; }
@@ -362,7 +385,7 @@ main > section > .wrap > .grid.fill { grid-template-rows: 1fr; }
           <a class="btn btn--primary" href="#download">Download Henko</a>
           <a class="btn btn--secondary" href="#workspace">See the workspace</a>
         </div>
-        <p class="hero__proof">v1.0.0 · free and MIT licensed · works with the network off</p>
+        <p class="hero__proof">v1.1.0 · free and MIT licensed · works with the network off</p>
       </div>
       <div class="hero__art span-6 start-7" role="img" aria-label="Henko's window on a photo of a paper lantern, with the crop box over it, the tool list on the left, the export settings on the right and a note that the export of three files has finished">
         <div class="ly-piece ly-piece--main hw" aria-hidden="true">
@@ -429,8 +452,8 @@ main > section > .wrap > .grid.fill { grid-template-rows: 1fr; }
           <p class="wk__empty" data-empty hidden>The queue is empty. Drop images here to start again.</p>
         </div>
         <div class="wk__pane wk__canvas">
-          <div class="wk__bar"><b>mountains.jpg</b><span class="hu-num">1600 × 1067</span><span class="hu-sp hu-chip">Fit</span></div>
-          <figure class="wk__fig" style="--split: 58%">
+          <div class="wk__bar"><b>mountains.jpg</b><span class="hu-num">1600 × 1067</span><span class="hu-sp hu-chip">Fit</span><span class="hu-chip is-on" data-zoom="1">1×</span><span class="hu-chip" data-zoom="2">2×</span></div>
+          <figure class="wk__fig" style="--split: 58%; --zoom: 1">
             <img class="wk__img" src="assets/preview-30.webp" srcset="assets/preview-30-640.webp 640w, assets/preview-30.webp 800w" sizes="(max-width: 639px) 316px, 656px" width="800" height="1067" loading="lazy" decoding="async" alt="The mountain photo compressed at WebP quality 30, its ridge softened">
             <img class="wk__img wk__img--before" src="assets/preview-92.webp" srcset="assets/preview-92-640.webp 640w, assets/preview-92.webp 800w" sizes="(max-width: 639px) 316px, 656px" width="800" height="1067" loading="lazy" decoding="async" alt="The same mountains encoded at WebP quality 92, with fine detail in the mist">
             <span class="wk__div" aria-hidden="true"></span>
@@ -444,6 +467,7 @@ main > section > .wrap > .grid.fill { grid-template-rows: 1fr; }
         <div class="wk__pane wk__insp">
           <div class="hu-sec">
             <div class="hu-kv"><span class="hu-lbl">Compress</span><span class="hu-num" data-q-out>quality 30</span></div>
+            <div class="hu-row slim"><span class="hu-lbl">Preset</span><span class="hu-sp hu-chip is-on">Web for review</span></div>
             <label class="hu-lbl" for="wk-quality">Quality</label>
             <input class="wk__slider" id="wk-quality" type="range" min="20" max="100" step="1" value="30">
             <div class="hu-kv"><span>WebP, 800 px wide</span><span class="hu-num" data-q-size>6.5 kB</span></div>
@@ -501,7 +525,7 @@ main > section > .wrap > .grid.fill { grid-template-rows: 1fr; }
       <div class="grid">
         <article class="card card--row card--open span-6">
           <h3>Compress an image to a size</h3>
-          <p>Set the quality from 1 to 100 and read the encoded size before you save.</p>
+          <p>Set a quality of 1 to 100 or a target in kB, and read the encoded size before you save. WebP and PNG take a lossless level.</p>
           <div class="panel" role="img" aria-label="A compression result: the original at 33.2 kilobytes against 9.9 kilobytes at quality 62, 70 percent smaller">
             <div class="hu" aria-hidden="true">
               <div class="hu-bar"><b>Compress</b><span class="hu-sp hu-num">mountains.jpg</span></div>
@@ -521,7 +545,7 @@ main > section > .wrap > .grid.fill { grid-template-rows: 1fr; }
         </article>
         <article class="card card--row card--open span-6">
           <h3>Convert an image on export</h3>
-          <p>Open JPEG, PNG or WebP. Save JPEG, PNG, WebP or AVIF, one setting for the whole queue.</p>
+          <p>Open JPEG, PNG, WebP, TIFF, BMP or GIF. Save JPEG, PNG, WebP or AVIF, with one setting for the whole queue.</p>
           <div class="panel" role="img" aria-label="The four output formats with the queue exporting JPEG files to WebP at 1600 pixels">
             <div class="hu" aria-hidden="true">
               <div class="hu-bar"><b>Convert</b><span class="hu-sp hu-num">JPEG → WebP</span></div>
@@ -588,7 +612,7 @@ main > section > .wrap > .grid.fill { grid-template-rows: 1fr; }
       <dl class="facts">
         <div><dt>Uploads</dt><dd>None</dd></div>
         <div><dt>Licence</dt><dd>MIT</dd></div>
-        <div><dt>Version</dt><dd>1.0.0</dd></div>
+        <div><dt>Version</dt><dd>1.1.0</dd></div>
       </dl>
     </div>
   </section>
@@ -598,7 +622,7 @@ main > section > .wrap > .grid.fill { grid-template-rows: 1fr; }
       <div class="grid grid--top fill">
         <div class="span-5 split-col">
           <h2 id="export-h">Queue images and export once</h2>
-          <p>Add as many files as you like, remove the ones you do not want and clear the rest in one click. Every file takes the same tool settings.</p>
+          <p>Add as many files as you like, remove the ones you do not want and clear the rest in one click. Drop a folder to add every image inside it, subfolders included, and every file takes the same tool settings.</p>
           <p class="t-small muted">The name pattern takes {name}, {w}, {h}, {format} and {date}.</p>
         </div>
         <div class="panel exp span-6 start-7" role="img" aria-label="The export panel with the name pattern mountain_{w}x{h}, the five tokens and a button for three files">
@@ -608,6 +632,7 @@ main > section > .wrap > .grid.fill { grid-template-rows: 1fr; }
               <div class="hu-kv"><span class="hu-lbl">Name pattern</span><span class="hu-num">.webp</span></div>
               <div class="exp__pat">mountain_{w}x{h}<i></i></div>
               <div class="wk__chips"><span class="hu-chip">{name}</span><span class="hu-chip">{w}</span><span class="hu-chip">{h}</span><span class="hu-chip">{format}</span><span class="hu-chip">{date}</span></div>
+              <div class="hu-kv slim"><span>Keep EXIF and ICC</span><span class="hu-num">on</span></div>
             </div>
             <div class="hu-sec">
               <div class="hu-kv"><span>mountain_1600x1067.webp</span><span class="hu-num">WebP</span></div>
@@ -654,16 +679,16 @@ main > section > .wrap > .grid.fill { grid-template-rows: 1fr; }
             <li><span class="rows__name">Linux</span><p>x86_64 desktop</p><span class="rows__value"><a class="link" data-release href="https://github.com/henrychea/henko-image/releases/latest">Get the AppImage</a></span></li>
           </ul>
         </div>
-        <div class="panel rel-panel span-6 start-7" role="img" aria-label="What release 1.0.0 adds: non-AI upscale to 4 times, a batch queue with name patterns, AVIF export and a universal macOS build">
+        <div class="panel rel-panel span-6 start-7" role="img" aria-label="What release 1.1.0 adds: one set of settings for the whole queue, folder drops that take subfolders, compression to a target size in kilobytes, lossless WebP and PNG levels, saved presets, Split View at 200% and TIFF, BMP and GIF input">
           <div class="hu" aria-hidden="true">
-            <div class="hu-bar"><b>1.0.0</b><span class="hu-chip is-on">latest</span><span class="hu-sp hu-num">MIT</span></div>
+            <div class="hu-bar"><b>1.1.0</b><span class="hu-chip is-on">latest</span><span class="hu-sp hu-num">MIT</span></div>
             <div class="hu-sec rel">
-              <div><span>Non-AI upscale to 4×</span><span class="hu-sp hu-num">16,384 px</span></div>
-              <div><span>Batch queue and name patterns</span><span class="hu-sp hu-num">{name}</span></div>
-              <div><span>AVIF export</span><span class="hu-sp hu-num">4 formats</span></div>
-              <div><span>Universal macOS build</span><span class="hu-sp hu-num">Intel · ARM</span></div>
+              <div><span>Settings for the whole queue</span><span class="hu-sp hu-num">all 3</span></div>
+              <div><span>Folder drop, subfolders too</span><span class="hu-sp hu-num">recursive</span></div>
+              <div><span>Compress to a target kB</span><span class="hu-sp hu-num">quality</span></div>
+              <div><span>Lossless WebP and PNG</span><span class="hu-sp hu-num">levels</span></div>
             </div>
-            <div class="hu-sec"><span class="hu-chip">MIT licensed</span><span class="hu-note">Free, at github.com/henrychea</span></div>
+            <div class="hu-sec"><span class="hu-chip">Presets</span><span class="hu-chip">Split View 200%</span><span class="hu-chip">EXIF · ICC</span><span class="hu-note">TIFF, BMP and GIF open too.</span></div>
           </div>
         </div>
       </div>
@@ -676,7 +701,7 @@ main > section > .wrap > .grid.fill { grid-template-rows: 1fr; }
     <div class="closing__cta close--word">
       <div class="section-head--split">
         <div>
-          <h2 id="close-h">Download Henko 1.0.0</h2>
+          <h2 id="close-h">Download Henko 1.1.0</h2>
           <p class="t-lead">Free and MIT licensed, for macOS, Windows and Linux.</p>
         </div>
         <a class="btn btn--primary" href="#download">Download Henko</a>
@@ -748,6 +773,13 @@ main > section > .wrap > .grid.fill { grid-template-rows: 1fr; }
       chips.forEach(function (c) { c.classList.remove('is-on'); });
       chip.classList.add('is-on');
       if (uOut) uOut.textContent = Math.round(1600 * factors[i]) + ' × ' + Math.round(1067 * factors[i]);
+    });
+  });
+  var zooms = document.querySelectorAll('[data-zoom]');
+  zooms.forEach(function (chip) {
+    chip.addEventListener('click', function () {
+      zooms.forEach(function (c) { c.classList.toggle('is-on', c === chip); });
+      if (fig) fig.style.setProperty('--zoom', chip.getAttribute('data-zoom'));
     });
   });
   var queue = document.querySelector('[data-queue]');
