@@ -54,14 +54,12 @@ The builds are not code signed yet. On macOS, right-click the app and choose **O
 
 | | |
 | --- | --- |
-| ![Drop screen](design/screens/a-drop.png) | ![Crop](design/screens/b-crop.png) |
-| Drop images or pick a folder of files | Crop with aspect ratio presets |
-| ![Resize](design/screens/c-resize.png) | ![Compress](design/screens/d-compress.png) |
-| Resize by pixels or percent | Compress with a live size estimate |
-| ![Format](design/screens/e-format.png) | ![Export](design/screens/f-export.png) |
-| Choose the output format | Export the batch with a filename pattern |
+| ![Crop](docs/screenshots/crop.png) | ![Upscale](docs/screenshots/upscale.png) |
+| Crop with aspect ratio presets | Upscale locally, no model download |
+| ![Compress](docs/screenshots/compress.png) | ![Export](docs/screenshots/export.png) |
+| Compress with a live size estimate | Export the batch with a filename pattern |
 
-The interface follows a Japanese print-inspired design system: washi-paper background, sumi ink text, a vermilion accent, and Noto Serif JP headings. The full contract is in [`DESIGN.md`](DESIGN.md); the screens it generated are in [`design/screens/`](design/screens).
+The interface follows a Japanese print-inspired design system: washi-paper background, sumi ink text, a vermilion accent, and Noto Serif JP headings. The full contract is in [`DESIGN.md`](DESIGN.md); the original design mockups it generated are in [`design/screens/`](design/screens).
 
 ## Formats
 
